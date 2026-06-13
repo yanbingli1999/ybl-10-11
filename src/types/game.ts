@@ -65,6 +65,10 @@ export interface Beast {
   satisfaction: number;
   ownerName: string;
   arrivedAt: number;
+  isDisguised: boolean;
+  realBreedId: string | null;
+  disguiseClue: string;
+  hasBeenRevealed: boolean;
 }
 
 export interface Staff {
@@ -98,6 +102,10 @@ export interface Bed {
     severity: Severity;
     satisfaction: number;
     symptoms: string[];
+    isDisguised: boolean;
+    realBreedId: string | null;
+    disguiseClue: string;
+    hasBeenRevealed: boolean;
   } | null;
 }
 
@@ -151,4 +159,18 @@ export interface Notification {
   type: "info" | "success" | "warning" | "error";
   message: string;
   timestamp: number;
+}
+
+export interface DisguiseMapping {
+  realBreedId: string;
+  disguiseBreedId: string;
+  clues: string[];
+}
+
+export interface DisguiseRecord {
+  realBreedId: string;
+  disguiseBreedId: string;
+  discoveredAt: number;
+  timesSpotted: number;
+  timesIdentified: number;
 }

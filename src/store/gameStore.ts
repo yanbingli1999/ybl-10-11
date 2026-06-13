@@ -13,6 +13,7 @@ import type {
   WeatherType,
   Prescription,
   TreatmentResult,
+  DisguiseRecord,
 } from "@/types/game";
 import {
   BREEDS,
@@ -26,6 +27,11 @@ import {
   NOTES_SUCCESS,
   NOTES_FAIL,
   DISEASE_NAMES,
+  DISGUISE_MAP,
+  DISGUISE_CHANCE,
+  DISGUISE_FEE_MULTIPLIER,
+  SPIRIT_LAMP_PRICE,
+  SPIRIT_LAMP_STARTER_CHARGES,
 } from "@/data/gameData";
 
 const DISEASE_TYPES: DiseaseType[] = [
@@ -54,8 +60,32 @@ function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-export function generateRandomBeast(day: number, time: number): Beast {
-  const breed = rand(BREEDS.filter(b => b.rarity <= Math.min(5, 2 + Math.floor(day / 5))));
+export function generateRandomBeast(day: number, time: number, forceDisguise = false): Beast {
+  const isDisguised = forceDisguise || (day >= 3 && Math.random() < DISGUISE_CHANCE);
+
+  let breedId: string;
+  let realBreedId: string | null = null;
+  let disguiseClue = "";
+
+  if (isDisguised) {
+    const eligible = DISGUISE_MAP.filter(dm => {
+      const realBreed = BREEDS.find(b => b.id === dm.realBreedId);
+      return realBreed && realBreed.rarity <= Math.min(5, 2 + Math.floor(day / 5));
+    });
+    if (eligible.length > 0) {
+      const mapping = rand(eligible);
+      breedId = mapping.disguiseBreedId;
+      realBreedId = mapping.realBreedId;
+      disguiseClue = rand(mapping.clues);
+    } else {
+      breedId = rand(BREEDS.filter(b => b.rarity <= Math.min(5, 2 + Math.floor(day / 5)))).id;
+    }
+  } else {
+    const randomBreed = rand(BREEDS.filter(b => b.rarity <= Math.min(5, 2 + Math.floor(day / 5))));
+    breedId = randomBreed.id;
+  }
+
+  const breed = BREEDS.find(b => b.id === breedId)!;
   const disease = rand(DISEASE_TYPES);
   const sevIdx = Math.min(3, Math.floor(Math.random() * Math.min(4, 1 + Math.floor(day / 4))));
   const severity = SEVERITIES[sevIdx].sev;
@@ -68,7 +98,7 @@ export function generateRandomBeast(day: number, time: number): Beast {
   }
   return {
     id: uid("beast"),
-    breedId: breed.id,
+    breedId,
     name: rand(BEAST_NAMES),
     age: randomInt(1, 10),
     stage: 0,
@@ -80,6 +110,10 @@ export function generateRandomBeast(day: number, time: number): Beast {
     satisfaction: 100,
     ownerName: rand(OWNER_NAMES),
     arrivedAt: time,
+    isDisguised: isDisguised && !!realBreedId,
+    realBreedId,
+    disguiseClue,
+    hasBeenRevealed: false,
   };
 }
 
@@ -119,6 +153,8 @@ export interface GameState {
   selectedBeastId: string | null;
   selectedBedId: string | null;
   lastBeastSpawn: number;
+  spiritLampCharges: number;
+  discoveredDisguises: Record<string, DisguiseRecord>;
 
   // Actions
   togglePause: () => void;
@@ -136,6 +172,8 @@ export interface GameState {
   _spawnInitialBeasts: () => void;
   _addTransaction: (type: Transaction["type"], category: string, amount: number, description: string) => void;
   _dailySettlement: () => void;
+  revealDisguise: (beastId: string) => void;
+  purchaseSpiritLamp: (qty: number) => void;
 }
 
 function createInitialBeds(): Bed[] {
@@ -182,6 +220,8 @@ function buildInitialState() {
     selectedBeastId: null,
     selectedBedId: null,
     lastBeastSpawn: 8,
+    spiritLampCharges: SPIRIT_LAMP_STARTER_CHARGES,
+    discoveredDisguises: {} as Record<string, DisguiseRecord>,
   };
 }
 
@@ -310,6 +350,10 @@ export const useGameStore = create<GameState>()(
             severity: beast.severity,
             satisfaction: beast.satisfaction,
             symptoms: beast.symptoms,
+            isDisguised: beast.isDisguised,
+            realBreedId: beast.realBreedId,
+            disguiseClue: beast.disguiseClue,
+            hasBeenRevealed: beast.hasBeenRevealed,
           },
         } : b);
 
@@ -346,12 +390,16 @@ export const useGameStore = create<GameState>()(
         void usedPrescNames;
 
         const breed = BREEDS.find(b => b.id === (beast?.breedId || ""));
+        const realBreed = beast.isDisguised && beast.realBreedId ? BREEDS.find(b => b.id === beast.realBreedId) : null;
+        const isRevealed = beast.isDisguised && beast.hasBeenRevealed;
 
         if (bed.result === "success" && beast && breed) {
           const severityMult = { mild: 1, moderate: 1.4, severe: 1.8, critical: 2.3 }[beast.severity] || 1;
           const satMult = beast.satisfaction / 100;
           const reputationBonus = s.reputation / 100;
-          const revenue = Math.floor(breed.baseFees * severityMult * (0.8 + 0.4 * satMult) * (1 + reputationBonus * 0.3));
+          const effectiveBreed = isRevealed && realBreed ? realBreed : breed;
+          const disguiseMultiplier = isRevealed ? DISGUISE_FEE_MULTIPLIER : 1;
+          const revenue = Math.floor(effectiveBreed.baseFees * severityMult * (0.8 + 0.4 * satMult) * (1 + reputationBonus * 0.3) * disguiseMultiplier);
           let repGain = Math.ceil(3 * severityMult * satMult);
           const trustGain = Math.ceil(10 * severityMult * satMult);
 
@@ -360,15 +408,19 @@ export const useGameStore = create<GameState>()(
             repGain += 2;
           }
 
+          if (isRevealed) {
+            repGain += 5;
+          }
+
           let evolved = false;
           let newStage = 0;
-          const prevRel = s.beastRelationships[breed.id];
+          const prevRel = s.beastRelationships[effectiveBreed.id];
           const prevVisits = prevRel?.visits ?? 0;
           const prevTrust = prevRel?.trust ?? 0;
           const newVisits = prevVisits + 1;
           const newTrust = prevTrust + trustGain;
           const nextStage = Math.floor(newTrust / 25);
-          if (nextStage > (prevRel?.highestStage ?? 0) && breed.evolutionEmojis[nextStage]) {
+          if (nextStage > (prevRel?.highestStage ?? 0) && effectiveBreed.evolutionEmojis[nextStage]) {
             evolved = true;
             newStage = nextStage;
           }
@@ -378,10 +430,15 @@ export const useGameStore = create<GameState>()(
           const days = 1;
           const daysToHeal = days;
 
+          let finalNotes = notes;
+          if (isRevealed && realBreed) {
+            finalNotes = `识破伪装！原来是${realBreed.name}！${notes}`;
+          }
+
           const record: MedicalRecord = {
             id: uid("rec"),
             beastId: bedBeastId!,
-            breedId: breed.id,
+            breedId: effectiveBreed.id,
             beastName: beast.name,
             date: `第${s.currentDay}天`,
             disease: beast.disease,
@@ -391,27 +448,56 @@ export const useGameStore = create<GameState>()(
             revenue,
             daysToHeal,
             evolved,
-            notes: evolved ? `${notes} 灵兽发生了进化！` : notes,
+            notes: evolved ? `${finalNotes} 灵兽发生了进化！` : finalNotes,
           };
 
           const newRel: BeastRelationship = {
-            breedId: breed.id,
+            breedId: effectiveBreed.id,
             trust: newTrust,
             visits: newVisits,
             evolved: evolved || prevRel?.evolved || false,
             highestStage: Math.max(nextStage, prevRel?.highestStage ?? 0),
           };
 
+          const newDiscoveredDisguises = { ...s.discoveredDisguises };
+          if (isRevealed && beast.realBreedId && beast.breedId) {
+            const key = `${beast.realBreedId}_${beast.breedId}`;
+            const prev = newDiscoveredDisguises[key];
+            newDiscoveredDisguises[key] = {
+              realBreedId: beast.realBreedId,
+              disguiseBreedId: beast.breedId,
+              discoveredAt: prev?.discoveredAt ?? s.currentDay,
+              timesSpotted: (prev?.timesSpotted ?? 0) + 1,
+              timesIdentified: (prev?.timesIdentified ?? 0) + 1,
+            };
+          } else if (beast.isDisguised && beast.realBreedId && beast.breedId) {
+            const key = `${beast.realBreedId}_${beast.breedId}`;
+            const prev = newDiscoveredDisguises[key];
+            newDiscoveredDisguises[key] = {
+              realBreedId: beast.realBreedId,
+              disguiseBreedId: beast.breedId,
+              discoveredAt: prev?.discoveredAt ?? s.currentDay,
+              timesSpotted: (prev?.timesSpotted ?? 0) + 1,
+              timesIdentified: prev?.timesIdentified ?? 0,
+            };
+          }
+
+          const newDiscovered = s.discoveredBreeds.includes(effectiveBreed.id)
+            ? s.discoveredBreeds : [...s.discoveredBreeds, effectiveBreed.id];
+
           set(st => ({
             money: st.money + revenue,
             reputation: Math.min(100, st.reputation + repGain),
-            beastRelationships: { ...st.beastRelationships, [breed.id]: newRel },
+            beastRelationships: { ...st.beastRelationships, [effectiveBreed.id]: newRel },
             medicalRecords: [record, ...st.medicalRecords],
+            discoveredDisguises: newDiscoveredDisguises,
+            discoveredBreeds: newDiscovered,
           }));
-          get()._addTransaction("income", "诊金收入", revenue, `治愈 ${breed.name}·${beast.name}${evolved ? "(进化加成)" : ""}`);
+          get()._addTransaction("income", "诊金收入", revenue, `治愈 ${effectiveBreed.name}·${beast.name}${evolved ? "(进化加成)" : ""}${isRevealed ? "(识破伪装加成)" : ""}`);
           const evolveMsg = evolved ? " 🎉灵兽发生进化！额外获得加成！" : "";
           const diagMsg = diagnosisCorrect ? " 🔍诊断正确！" : "";
-          get().addNotification("success", `治愈成功！获得 ${revenue} 金，声望+${repGain}，亲密度+${trustGain}${diagMsg}${evolveMsg}`);
+          const disguiseMsg = isRevealed ? ` 🔮识破伪装！${realBreed?.name || ""}诊金×${DISGUISE_FEE_MULTIPLIER}！` : "";
+          get().addNotification("success", `治愈成功！获得 ${revenue} 金，声望+${repGain}，亲密度+${trustGain}${diagMsg}${evolveMsg}${disguiseMsg}`);
         } else if (bed.result === "fail" && beast) {
           const penaltyMoney = Math.floor(s.money * 0.05) + 20;
           const penaltyRep = 5;
@@ -507,6 +593,47 @@ export const useGameStore = create<GameState>()(
         get().addNotification("info", `=== 第${day}天结算 === 支付薪资${totalWage}金。${eventMsg} 新的一天开始啦！`);
       },
 
+      revealDisguise: (beastId) => {
+        const s = get();
+        if (s.spiritLampCharges <= 0) {
+          s.addNotification("error", "鉴灵灯次数不足，请先购买！");
+          return;
+        }
+        const beast = s.waitingQueue.find(b => b.id === beastId);
+        if (!beast) return;
+        if (beast.hasBeenRevealed) {
+          s.addNotification("info", "这只灵兽已经识破过了，无需再次使用鉴灵灯");
+          return;
+        }
+        set({
+          spiritLampCharges: s.spiritLampCharges - 1,
+          waitingQueue: s.waitingQueue.map(b =>
+            b.id === beastId ? { ...b, hasBeenRevealed: true } : b
+          ),
+        });
+        if (beast.isDisguised) {
+          const realBreed = BREEDS.find(b => b.id === beast.realBreedId);
+          s.addNotification("success", `🔮 鉴灵灯识破伪装！原来是${realBreed?.name || "稀有灵兽"}！诊金将大幅提升！`);
+        } else {
+          s.addNotification("info", `🔮 鉴灵灯照过后……这只灵兽并没有伪装，只是一只普通灵兽。`);
+        }
+      },
+
+      purchaseSpiritLamp: (qty) => {
+        const s = get();
+        const totalCost = SPIRIT_LAMP_PRICE * qty;
+        if (s.money < totalCost) {
+          s.addNotification("error", "金钱不足，无法购买鉴灵灯");
+          return;
+        }
+        set(st => ({
+          money: st.money - totalCost,
+          spiritLampCharges: st.spiritLampCharges + qty,
+        }));
+        get()._addTransaction("expense", "鉴灵灯采购", totalCost, `采购鉴灵灯 x${qty}`);
+        get().addNotification("success", `🔮 采购鉴灵灯 x${qty}，花费${totalCost}金`);
+      },
+
       resetGame: () => {
         set(buildInitialState());
         setTimeout(() => get()._spawnInitialBeasts(), 100);
@@ -581,7 +708,12 @@ export const useGameStore = create<GameState>()(
               state.waitingQueue = [...state.waitingQueue, nb];
               state.lastBeastSpawn = newTime;
               const breed = BREEDS.find(b => b.id === nb.breedId);
-              get().addNotification("info", `新客人：${breed?.name || "灵兽"}·${nb.name} 前来就诊`);
+              const realBreed = nb.isDisguised && nb.realBreedId ? BREEDS.find(b => b.id === nb.realBreedId) : null;
+              if (nb.isDisguised && nb.disguiseClue) {
+                get().addNotification("info", `新客人：${breed?.name || "灵兽"}·${nb.name} 前来就诊（${nb.disguiseClue}）`);
+              } else {
+                get().addNotification("info", `新客人：${breed?.name || "灵兽"}·${nb.name} 前来就诊`);
+              }
             }
           }
 
@@ -594,7 +726,35 @@ export const useGameStore = create<GameState>()(
     }),
     {
       name: "beast-clinic-save",
-      version: 1,
+      version: 2,
+      migrate: (persisted: any, version: number) => {
+        if (version < 2) {
+          persisted.spiritLampCharges = SPIRIT_LAMP_STARTER_CHARGES;
+          persisted.discoveredDisguises = {};
+          if (persisted.waitingQueue) {
+            persisted.waitingQueue = persisted.waitingQueue.map((b: any) => ({
+              ...b,
+              isDisguised: false,
+              realBreedId: null,
+              disguiseClue: "",
+              hasBeenRevealed: false,
+            }));
+          }
+          if (persisted.beds) {
+            persisted.beds = persisted.beds.map((b: any) => ({
+              ...b,
+              beastSnapshot: b.beastSnapshot ? {
+                ...b.beastSnapshot,
+                isDisguised: false,
+                realBreedId: null,
+                disguiseClue: "",
+                hasBeenRevealed: false,
+              } : null,
+            }));
+          }
+        }
+        return persisted;
+      },
       merge: (persisted, current) => ({ ...current, ...(persisted as object) }),
       onRehydrateStorage: () => (state) => {
         if (state && state.waitingQueue.length === 0 && state.medicalRecords.length === 0) {

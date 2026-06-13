@@ -1,6 +1,6 @@
 import { Package, ShoppingCart, TrendingUp } from "lucide-react";
 import { useGameStore } from "@/store/gameStore";
-import { HERBS, ELEMENT_EMOJI } from "@/data/gameData";
+import { HERBS, ELEMENT_EMOJI, SPIRIT_LAMP_PRICE } from "@/data/gameData";
 
 export function InventoryPanel() {
   const inventory = useGameStore(s => s.inventory);
@@ -8,6 +8,8 @@ export function InventoryPanel() {
   const purchaseHerb = useGameStore(s => s.purchaseHerb);
   const transactions = useGameStore(s => s.transactions);
   const currentDay = useGameStore(s => s.currentDay);
+  const spiritLampCharges = useGameStore(s => s.spiritLampCharges);
+  const purchaseSpiritLamp = useGameStore(s => s.purchaseSpiritLamp);
 
   const todayIncome = transactions
     .filter(t => t.type === "income" && t.day === currentDay)
@@ -37,6 +39,31 @@ export function InventoryPanel() {
           </div>
           <div className="text-lg font-semibold text-rose-700 tabular-nums">-{todayExpense}</div>
         </div>
+      </div>
+
+      <div className="p-2.5 rounded-lg bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 mb-3">
+        <div className="flex items-center gap-2 mb-1.5">
+          <span className="text-xl">🔮</span>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-semibold text-purple-800">鉴灵灯</div>
+            <div className="text-[10px] text-purple-600">识破伪装灵兽，诊金×3</div>
+          </div>
+          <div className="text-right">
+            <div className="text-sm font-bold text-purple-700 tabular-nums">×{spiritLampCharges}</div>
+            <div className="text-[9px] text-purple-500">剩余次数</div>
+          </div>
+        </div>
+        <button
+          onClick={() => purchaseSpiritLamp(1)}
+          disabled={money < SPIRIT_LAMP_PRICE}
+          className={`w-full py-1 rounded-md text-xs font-semibold transition-colors ${
+            money >= SPIRIT_LAMP_PRICE
+              ? "bg-purple-600 text-white hover:bg-purple-700"
+              : "bg-gray-200 text-gray-400 cursor-not-allowed"
+          }`}
+        >
+          补充1次（💰{SPIRIT_LAMP_PRICE}）
+        </button>
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">

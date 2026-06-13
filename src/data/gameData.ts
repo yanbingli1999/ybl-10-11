@@ -1,4 +1,4 @@
-import type { Breed, Herb, Prescription, DiseaseType, Staff } from "@/types/game";
+import type { Breed, Herb, Prescription, DiseaseType, Staff, DisguiseMapping } from "@/types/game";
 
 export const DISEASE_SYMPTOMS: Record<DiseaseType, string[]> = {
   fever: ["体温偏高", "无精打采", "食欲不振", "鼻子发干", "魔力发热"],
@@ -438,3 +438,58 @@ export const NOTES_FAIL = [
   "只得转往大城市的高级诊所求治。",
   "灵兽对这里产生了阴影，不愿再踏入半步。",
 ];
+
+export const DISGUISE_MAP: DisguiseMapping[] = [
+  {
+    realBreedId: "dragon_water",
+    disguiseBreedId: "frog_water",
+    clues: [
+      "主人说这小家伙偶尔会发出低沉的龙吟声",
+      "眼睛深处似乎有远古的智慧闪烁",
+      "皮下的粘液下隐约可见青色鳞片光泽",
+      "主人提到它在深潭中能掀起不小的浪花",
+      "有时会无意识地喷出细小的水柱",
+    ],
+  },
+  {
+    realBreedId: "wolf_dark",
+    disguiseBreedId: "cat_wood",
+    clues: [
+      "主人说它的叫声不像猫，更像远方狼嚎",
+      "双眼在暗处会闪过幽蓝光芒",
+      "影子似乎比本体更大更暗",
+      "据说它喜欢在月圆之夜独自出门",
+      "身上偶尔散发出一股暗夜的幽香",
+    ],
+  },
+  {
+    realBreedId: "dragon_water",
+    disguiseBreedId: "pig_light",
+    clues: [
+      "主人说它虽然圆滚滚的，但游泳速度惊人",
+      "它偶尔仰头做出的动作像极了龙吟",
+      "那层金色皮毛下似乎有若隐若现的青鳞",
+      "主人说它一进水池就不想出来",
+      "打呼噜时周围会凝结出细小水珠",
+    ],
+  },
+  {
+    realBreedId: "wolf_dark",
+    disguiseBreedId: "butterfly_light",
+    clues: [
+      "翅膀上的纹路在月光下会变成暗色图腾",
+      "主人说它在夜晚会发出微弱蓝光而非柔光",
+      "飞行轨迹不像蝴蝶飘忽，更像是精准猎杀",
+      "据说周围的影子似乎会朝它聚拢",
+      "偶尔发出的声音不像振翅，更像低沉嗥叫",
+    ],
+  },
+];
+
+export const DISGUISE_CHANCE = 0.12;
+
+export const DISGUISE_FEE_MULTIPLIER = 3;
+
+export const SPIRIT_LAMP_PRICE = 80;
+
+export const SPIRIT_LAMP_STARTER_CHARGES = 3;

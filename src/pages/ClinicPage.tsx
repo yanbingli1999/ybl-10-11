@@ -46,6 +46,8 @@ export default function ClinicPage() {
             </div>
             <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
               <li>先在左侧<span className="font-semibold text-clinic-deep">候诊队列</span>中点击选择一位灵兽（危重者优先）</li>
+              <li>留意灵兽信息中的<span className="font-semibold text-purple-700">💭可疑线索</span>，可能是稀有灵兽伪装！</li>
+              <li>使用<span className="font-semibold text-purple-700">🔮 鉴灵灯</span>识破伪装，可获得高额诊金并解锁图鉴</li>
               <li>再在<span className="font-semibold text-clinic-deep">治疗区</span>点击一张空闲的床位</li>
               <li>在诊断弹窗中观察症状 → 选择合适的药材配方（最多3味）→ 可分配护理员</li>
               <li>点击「开始治疗」，治疗完成后点击床位领取诊金或处理失败</li>
@@ -54,6 +56,10 @@ export default function ClinicPage() {
             <div className="mt-3 p-2 rounded-lg bg-clinic-amber/10 border border-clinic-amber/30 text-[11px] text-clinic-deep">
               <span className="font-semibold">⚠️ 注意：</span>
               药方与疾病完全匹配时成功率最高（75-92%）；错误搭配仅 30% 成功率，误诊会扣钱扣声望！
+            </div>
+            <div className="mt-2 p-2 rounded-lg bg-purple-50 border border-purple-200 text-[11px] text-purple-800">
+              <span className="font-semibold">🔮 灵兽伪装：</span>
+              稀有灵兽偶尔会变形成普通品种混入候诊队列！留意外观、主人描述与症状间的矛盾线索，使用鉴灵灯识破后诊金×3！误判则按普通病例结算。
             </div>
           </div>
         </div>

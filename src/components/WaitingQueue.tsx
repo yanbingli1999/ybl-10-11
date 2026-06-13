@@ -1,13 +1,15 @@
-import { Clock, AlertTriangle, User, Heart, X } from "lucide-react";
+import { Clock, AlertTriangle, User, Heart, X, Lamp } from "lucide-react";
 import { useGameStore } from "@/store/gameStore";
 import { BREEDS } from "@/data/gameData";
-import { SEVERITY_NAMES, SEVERITY_COLORS, SEVERITY_BORDER, DISEASE_NAMES, ELEMENT_EMOJI } from "@/data/gameData";
+import { SEVERITY_NAMES, SEVERITY_COLORS, SEVERITY_BORDER, DISEASE_NAMES, ELEMENT_EMOJI, DISGUISE_FEE_MULTIPLIER } from "@/data/gameData";
 
 export function WaitingQueue() {
   const queue = useGameStore(s => s.waitingQueue);
   const selectedId = useGameStore(s => s.selectedBeastId);
   const selectBeast = useGameStore(s => s.selectBeast);
   const dismissBeast = useGameStore(s => s.dismissBeast);
+  const spiritLampCharges = useGameStore(s => s.spiritLampCharges);
+  const revealDisguise = useGameStore(s => s.revealDisguise);
 
   return (
     <div className="card p-4 h-full flex flex-col">
@@ -18,6 +20,10 @@ export function WaitingQueue() {
             {queue.length} 位
           </span>
         </h2>
+        <div className="flex items-center gap-1 text-xs bg-purple-50 border border-purple-200 px-2 py-1 rounded-full">
+          <span>🔮</span>
+          <span className="text-purple-700 font-medium tabular-nums">×{spiritLampCharges}</span>
+        </div>
       </div>
       <div className="space-y-2 overflow-y-auto flex-1 pr-1">
         {queue.length === 0 && (
@@ -29,6 +35,7 @@ export function WaitingQueue() {
         )}
         {queue.map(beast => {
           const breed = BREEDS.find(b => b.id === beast.breedId);
+          const realBreed = beast.isDisguised && beast.realBreedId ? BREEDS.find(b => b.id === beast.realBreedId) : null;
           const isSelected = selectedId === beast.id;
           const critical = beast.severity === "critical";
           const waitRatio = Math.min(1, beast.waitHours / 14);
@@ -37,19 +44,21 @@ export function WaitingQueue() {
               key={beast.id}
               onClick={() => selectBeast(isSelected ? null : beast.id)}
               className={`relative rounded-xl border-2 p-3 cursor-pointer transition-all duration-200 bg-white/70 backdrop-blur ${
-                SEVERITY_BORDER[beast.severity]
+                beast.hasBeenRevealed && realBreed
+                  ? "border-purple-400 ring-1 ring-purple-200"
+                  : SEVERITY_BORDER[beast.severity]
               } ${isSelected ? "ring-2 ring-clinic-amber shadow-glow -translate-y-0.5" : "hover:-translate-y-0.5 hover:shadow-md"} ${
                 critical ? "animate-pulse-danger" : ""
               }`}
             >
               <div className="flex gap-3">
                 <div className="text-4xl flex-shrink-0 self-center w-14 h-14 flex items-center justify-center rounded-xl bg-gradient-to-br from-white to-gray-50 shadow-inner border border-clinic-border/40">
-                  {breed?.emoji}
+                  {beast.hasBeenRevealed && realBreed ? realBreed.emoji : breed?.emoji}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="font-semibold text-clinic-deep truncate">{beast.name}</span>
-                    <span className="text-xs">{ELEMENT_EMOJI[breed?.element || "neutral"]}</span>
+                    <span className="text-xs">{ELEMENT_EMOJI[beast.hasBeenRevealed && realBreed ? realBreed.element : breed?.element || "neutral"]}</span>
                     <span className={`tag border ${SEVERITY_COLORS[beast.severity]}`}>
                       {critical && <AlertTriangle className="w-3 h-3" />}
                       {SEVERITY_NAMES[beast.severity]}
@@ -58,9 +67,15 @@ export function WaitingQueue() {
                   <div className="text-xs text-gray-600 space-y-0.5">
                     <div className="flex items-center gap-1.5">
                       <span className="opacity-70">品种：</span>
-                      <span className="font-medium">{breed?.name}</span>
-                      <span className="opacity-70">·</span>
-                      <span className="opacity-70">⭐{"★".repeat(breed?.rarity || 1)}</span>
+                      <span className="font-medium">
+                        {beast.hasBeenRevealed && realBreed ? realBreed.name : breed?.name}
+                      </span>
+                      {beast.hasBeenRevealed && realBreed ? (
+                        <span className="opacity-70">·</span>
+                      ) : (
+                        <span className="opacity-70">·</span>
+                      )}
+                      <span className="opacity-70">⭐{"★".repeat(beast.hasBeenRevealed && realBreed ? realBreed.rarity : breed?.rarity || 1)}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span>💊</span>
@@ -80,6 +95,18 @@ export function WaitingQueue() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
+              {beast.disguiseClue && !beast.hasBeenRevealed && (
+                <div className="mt-2 p-1.5 rounded-lg bg-amber-50/80 border border-amber-200/60 text-[11px] text-amber-800 flex items-start gap-1.5">
+                  <span className="text-amber-500 flex-shrink-0">💭</span>
+                  <span className="italic">{beast.disguiseClue}</span>
+                </div>
+              )}
+              {beast.hasBeenRevealed && beast.isDisguised && realBreed && (
+                <div className="mt-2 p-1.5 rounded-lg bg-purple-50 border border-purple-300 text-[11px] text-purple-800 flex items-start gap-1.5 animate-fade">
+                  <span className="text-purple-500 flex-shrink-0">🔮</span>
+                  <span className="font-medium">识破伪装！{realBreed.name}混入队列，诊金×{DISGUISE_FEE_MULTIPLIER}！</span>
+                </div>
+              )}
               <div className="mt-2 flex items-center gap-2 text-xs">
                 <Clock className="w-3 h-3 text-gray-500" />
                 <div className="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
@@ -108,6 +135,23 @@ export function WaitingQueue() {
                       </span>
                     ))}
                   </div>
+                  {!beast.hasBeenRevealed && (
+                    <div className="pt-2 border-t border-clinic-border/30 flex items-center gap-2">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); revealDisguise(beast.id); }}
+                        disabled={spiritLampCharges <= 0}
+                        className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
+                          spiritLampCharges > 0
+                            ? "bg-purple-100 text-purple-700 border border-purple-300 hover:bg-purple-200 hover:-translate-y-0.5"
+                            : "bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed"
+                        }`}
+                      >
+                        🔮 使用鉴灵灯
+                        <span className="text-[10px] opacity-70">(-1次)</span>
+                      </button>
+                      <span className="text-[10px] text-gray-500">检查灵兽是否在伪装</span>
+                    </div>
+                  )}
                   <div className="text-[11px] text-gray-500 italic mt-1">
                     💡 提示：根据症状选择正确的药材组合才能治愈哦
                   </div>

@@ -4,7 +4,7 @@ import { useGameStore, guessDiseaseFromSymptoms } from "@/store/gameStore";
 import {
   BREEDS, HERBS, PRESCRIPTIONS,
   SEVERITY_NAMES, SEVERITY_COLORS, DISEASE_NAMES,
-  ELEMENT_EMOJI, ELEMENT_NAMES,
+  ELEMENT_EMOJI, ELEMENT_NAMES, DISGUISE_FEE_MULTIPLIER,
 } from "@/data/gameData";
 import type { Bed, DiseaseType } from "@/types/game";
 
@@ -28,6 +28,8 @@ export function TreatmentModal({ open, onClose, targetBed }: TreatmentModalProps
   const inventory = useGameStore(s => s.inventory);
   const staff = useGameStore(s => s.staff);
   const assignBedAndTreat = useGameStore(s => s.assignBedAndTreat);
+  const spiritLampCharges = useGameStore(s => s.spiritLampCharges);
+  const revealDisguise = useGameStore(s => s.revealDisguise);
 
   const [selectedHerbs, setSelectedHerbs] = useState<string[]>([]);
   const [selectedStaff, setSelectedStaff] = useState<string | null>(null);
@@ -36,6 +38,8 @@ export function TreatmentModal({ open, onClose, targetBed }: TreatmentModalProps
 
   const beast = useMemo(() => queue.find(b => b.id === selectedBeastId), [queue, selectedBeastId]);
   const breed = beast ? BREEDS.find(b => b.id === beast.breedId) : null;
+  const realBreed = beast?.isDisguised && beast.realBreedId ? BREEDS.find(b => b.id === beast.realBreedId) : null;
+  const effectiveBreed = beast?.hasBeenRevealed && realBreed ? realBreed : breed;
   const idleStaff = useMemo(() => staff.filter(s => s.status === "idle"), [staff]);
 
   const suspectedDiseases = useMemo(() => {
@@ -59,7 +63,7 @@ export function TreatmentModal({ open, onClose, targetBed }: TreatmentModalProps
     }
   }, [open, selectedBeastId]);
 
-  if (!open || !beast || !breed) return null;
+  if (!open || !beast || !breed || !effectiveBreed) return null;
 
   const toggleHerb = (herbId: string) => {
     setSelectedHerbs(prev => {
@@ -102,13 +106,18 @@ export function TreatmentModal({ open, onClose, targetBed }: TreatmentModalProps
       >
         <div className="flex items-start gap-3 p-4 border-b border-clinic-border/40 bg-gradient-to-r from-clinic-jade/10 via-white to-clinic-amber/10 flex-shrink-0">
           <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-white to-gray-50 shadow-inner border border-clinic-border/50 flex items-center justify-center text-3xl flex-shrink-0">
-            {breed.emoji}
+            {effectiveBreed.emoji}
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-display text-lg text-clinic-deep">{beast.name}</h3>
-              <span className="text-[11px] text-gray-500">{breed.name}</span>
-              <span className="text-[11px]">{ELEMENT_EMOJI[breed.element]} {ELEMENT_NAMES[breed.element]}系</span>
+              <span className="text-[11px] text-gray-500">{effectiveBreed.name}</span>
+              <span className="text-[11px]">{ELEMENT_EMOJI[effectiveBreed.element]} {ELEMENT_NAMES[effectiveBreed.element]}系</span>
+              {beast.hasBeenRevealed && beast.isDisguised && realBreed && (
+                <span className="tag bg-purple-100 text-purple-700 border border-purple-300 text-[10px]">
+                  🔮 识破伪装
+                </span>
+              )}
             </div>
             <div className="mt-1 flex items-center gap-2 flex-wrap text-xs">
               <span className={`tag border ${SEVERITY_COLORS[beast.severity]}`}>
@@ -116,12 +125,22 @@ export function TreatmentModal({ open, onClose, targetBed }: TreatmentModalProps
               </span>
               <span className="text-gray-500">💝 {beast.satisfaction}</span>
               <span className="text-gray-500">⏳ 等{beast.waitHours}h</span>
+              <span className="text-gray-500">⭐{"★".repeat(effectiveBreed.rarity)}</span>
+              {beast.hasBeenRevealed && beast.isDisguised && (
+                <span className="text-purple-600 font-medium">🔮 诊金×{DISGUISE_FEE_MULTIPLIER}</span>
+              )}
               {targetBed && (
                 <span className="tag bg-clinic-amber/20 text-clinic-deep border border-clinic-amber/40 ml-auto">
                   🛏️ {targetBed.name}
                 </span>
               )}
             </div>
+            {beast.disguiseClue && !beast.hasBeenRevealed && (
+              <div className="mt-1.5 p-1.5 rounded-lg bg-amber-50 border border-amber-200/60 text-[11px] text-amber-800 flex items-start gap-1.5">
+                <span className="text-amber-500 flex-shrink-0">💭</span>
+                <span className="italic">{beast.disguiseClue}</span>
+              </div>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -139,6 +158,46 @@ export function TreatmentModal({ open, onClose, targetBed }: TreatmentModalProps
         )}
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {!beast.hasBeenRevealed && (
+            <div className="card p-3 border-purple-300 bg-purple-50/30">
+              <div className="font-display text-sm text-clinic-deep flex items-center gap-1.5 mb-2">
+                <span>🔮</span> 鉴灵灯
+                <span className="ml-auto text-[10px] text-purple-600">剩余 {spiritLampCharges} 次</span>
+              </div>
+              <p className="text-[11px] text-gray-600 mb-2">
+                怀疑这只灵兽在伪装？使用鉴灵灯识破身份，可获得高额诊金（×{DISGUISE_FEE_MULTIPLIER}）并解锁图鉴。
+              </p>
+              <button
+                onClick={() => revealDisguise(beast.id)}
+                disabled={spiritLampCharges <= 0}
+                className={`w-full py-1.5 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 ${
+                  spiritLampCharges > 0
+                    ? "bg-purple-600 text-white hover:bg-purple-700 hover:-translate-y-0.5 shadow-sm"
+                    : "bg-gray-200 text-gray-400 cursor-not-allowed"
+                }`}
+              >
+                🔮 使用鉴灵灯鉴定
+                <span className="text-[10px] opacity-80">(-1次)</span>
+              </button>
+            </div>
+          )}
+
+          {beast.hasBeenRevealed && beast.isDisguised && realBreed && (
+            <div className="card p-3 border-purple-400 bg-gradient-to-r from-purple-50 to-indigo-50 animate-fade">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-2xl">{realBreed.emoji}</span>
+                <div>
+                  <div className="font-display text-sm text-purple-800 font-semibold">
+                    🔮 识破伪装！{realBreed.name}
+                  </div>
+                  <div className="text-[11px] text-purple-600">
+                    稀有灵兽混入队列！诊金将获得 ×{DISGUISE_FEE_MULTIPLIER} 加成！
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 症状 + 诊断推测 */}
           <div className="card p-3 border-clinic-jade/20">
             <div className="font-display text-sm text-clinic-deep flex items-center gap-1.5 mb-2">

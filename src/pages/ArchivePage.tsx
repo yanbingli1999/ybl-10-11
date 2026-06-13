@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react";
-import { BookOpen, Heart, Star, Award, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, Heart, Star, Award, FileText, ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react";
 import { useGameStore } from "@/store/gameStore";
-import { BREEDS, DISEASE_NAMES, SEVERITY_NAMES, HERBS } from "@/data/gameData";
-import { ELEMENT_EMOJI, ELEMENT_NAMES } from "@/data/gameData";
+import { BREEDS, DISEASE_NAMES, SEVERITY_NAMES, HERBS, DISGUISE_MAP, ELEMENT_EMOJI, ELEMENT_NAMES } from "@/data/gameData";
 
 export default function ArchivePage() {
   const discovered = useGameStore(s => s.discoveredBreeds);
   const relationships = useGameStore(s => s.beastRelationships);
   const records = useGameStore(s => s.medicalRecords);
   const reputation = useGameStore(s => s.reputation);
+  const discoveredDisguises = useGameStore(s => s.discoveredDisguises);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const totalCured = records.filter(r => r.success).length;
@@ -114,6 +114,91 @@ export default function ArchivePage() {
                     <div className="text-[10px] text-gray-400 text-center pt-0.5 border-t border-gray-100 mt-1">
                       就诊 {rel?.visits ?? 0} 次
                     </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="card p-5">
+        <h2 className="font-display text-xl text-clinic-deep flex items-center gap-2 mb-4">
+          <span>🔮</span> 伪装灵兽图鉴
+          <span className="ml-auto text-sm font-normal text-gray-500">
+            已识破 <span className="text-purple-600 font-semibold">{Object.keys(discoveredDisguises).length}</span>/{DISGUISE_MAP.length} 种
+          </span>
+        </h2>
+        <p className="text-xs text-gray-500 mb-4">
+          稀有灵兽有时会伪装成普通品种混入候诊队列。使用鉴灵灯识破后可解锁图鉴条目，并获得高额诊金加成。
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {DISGUISE_MAP.map((dm, idx) => {
+            const key = `${dm.realBreedId}_${dm.disguiseBreedId}`;
+            const record = discoveredDisguises[key];
+            const realBreed = BREEDS.find(b => b.id === dm.realBreedId);
+            const disguiseBreed = BREEDS.find(b => b.id === dm.disguiseBreedId);
+            const isIdentified = !!record && record.timesIdentified > 0;
+            const isSpotted = !!record;
+            return (
+              <div
+                key={idx}
+                className={`relative rounded-xl border-2 p-3 transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                  isIdentified
+                    ? "bg-gradient-to-br from-purple-50 to-indigo-50 border-purple-300"
+                    : isSpotted
+                    ? "bg-amber-50/50 border-amber-200"
+                    : "bg-gray-100/50 border-gray-200 opacity-70"
+                }`}
+              >
+                <div className="flex items-center justify-center gap-2 mb-2">
+                  {isIdentified ? (
+                    <>
+                      <div className="text-3xl">{disguiseBreed?.emoji}</div>
+                      <div className="text-lg text-purple-400">→</div>
+                      <div className="text-3xl">{realBreed?.emoji}</div>
+                    </>
+                  ) : isSpotted ? (
+                    <>
+                      <div className="text-3xl" style={{ filter: "grayscale(0.5)" }}>{disguiseBreed?.emoji}</div>
+                      <div className="text-lg text-gray-300">→</div>
+                      <div className="text-3xl" style={{ filter: "grayscale(1)" }}>❓</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-3xl" style={{ filter: "grayscale(1)" }}>❓</div>
+                      <div className="text-lg text-gray-300">→</div>
+                      <div className="text-3xl" style={{ filter: "grayscale(1)" }}>❓</div>
+                    </>
+                  )}
+                </div>
+                <div className="text-center">
+                  <div className="text-sm font-semibold text-clinic-deep">
+                    {isIdentified ? (
+                      <span className="text-purple-800">{realBreed?.name}</span>
+                    ) : isSpotted ? (
+                      <span className="text-amber-700">疑似伪装</span>
+                    ) : (
+                      <span>未发现</span>
+                    )}
+                  </div>
+                  {isIdentified && (
+                    <div className="text-[10px] text-purple-600 mt-0.5">
+                      伪装为 {disguiseBreed?.name}
+                    </div>
+                  )}
+                  {isSpotted && (
+                    <div className="text-[10px] text-gray-500 mt-1">
+                      <Eye className="w-3 h-3 inline" /> 遭遇 {record?.timesSpotted ?? 0} 次
+                      {isIdentified && <span> · <EyeOff className="w-3 h-3 inline" /> 识破 {record?.timesIdentified ?? 0} 次</span>}
+                    </div>
+                  )}
+                </div>
+                {isIdentified && (
+                  <div className="mt-2 pt-1.5 border-t border-purple-200 text-center">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-medium">
+                      🔮 诊金×3
+                    </span>
                   </div>
                 )}
               </div>

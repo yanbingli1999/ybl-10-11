@@ -36,6 +36,8 @@ export default {
         shake: "shake 0.5s ease-in-out",
         "float-up": "float-up 1s ease-out forwards",
         fade: "fade 0.3s ease-out",
+        "disguise-reveal": "disguise-reveal 0.8s ease-out",
+        "disguise-shimmer": "disguise-shimmer 2s ease-in-out infinite",
       },
       keyframes: {
         "pulse-danger": {
@@ -69,6 +71,15 @@ export default {
         fade: {
           "0%": { opacity: "0" },
           "100%": { opacity: "1" },
+        },
+        "disguise-reveal": {
+          "0%": { transform: "scale(0.8) rotateZ(-5deg)", opacity: "0", filter: "brightness(2) saturate(0)" },
+          "50%": { transform: "scale(1.1) rotateZ(2deg)", opacity: "1", filter: "brightness(1.3) saturate(1.5)" },
+          "100%": { transform: "scale(1) rotateZ(0)", opacity: "1", filter: "brightness(1) saturate(1)" },
+        },
+        "disguise-shimmer": {
+          "0%, 100%": { boxShadow: "0 0 5px 0 rgba(147, 51, 234, 0.2)" },
+          "50%": { boxShadow: "0 0 20px 5px rgba(147, 51, 234, 0.4)" },
         },
       },
     },
